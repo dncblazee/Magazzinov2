@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2563eb">
+    <meta name="description" content="App per gestione magazzino negozio casalinghi">
+    <title>Gestione Magazzino</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f3f4f6; padding-bottom: 80px; }
+        .header { background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); color: white; padding: 20px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); position: sticky; top: 0; z-index: 100; }
+        .header h1 { font-size: 24px; margin-bottom: 4px; } .header p { opacity: 0.9; font-size: 14px; }
+        .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 16px; }
+        .stat-card { background: white; padding: 16px; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .stat-card .label { font-size: 11px; color: #6b7280; text-transform: uppercase; margin-bottom: 4px; }
+        .stat-card .value { font-size: 24px; font-weight: bold; color: #111827; }
+        .stat-card .icon { font-size: 28px; float: right; }
+        .controls { padding: 16px; }
+        .search-box { width: 100%; padding: 12px 16px; border: 2px solid #e5e7eb; border-radius: 12px; font-size: 16px; margin-bottom: 12px; }
+        .btn { width: 100%; padding: 14px; border: none; border-radius: 12px; font-size: 16px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; }
+        .btn-primary { background: #2563eb; color: white; } .btn-success { background: #10b981; color: white; } .btn-secondary { background: #6b7280; color: white; }
+        .modal { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 1000; overflow-y: auto; }
+        .modal.active { display: flex; align-items: flex-start; padding: 20px; }
+        .modal-content { background: white; border-radius: 16px; padding: 24px; width: 100%; max-width: 500px; margin: auto; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); }
+        .modal-header { font-size: 20px; font-weight: bold; margin-bottom: 20px; }
+        .form-group { margin-bottom: 16px; } .form-group label { display: block; font-size: 14px; font-weight: 500; margin-bottom: 6px; color: #374151; }
+        .form-group input, .form-group select { width: 100%; padding: 10px 12px; border: 2px solid #e5e7eb; border-radius: 8px; font-size: 16px; }
+        .form-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .btn-group { display: flex; gap: 8px; margin-top: 20px; }
+        .products { padding: 16px; }
+        .product-card { background: white; border-radius: 12px; padding: 16px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .product-header { display: flex; justify-content: space-between; align-items: start; margin-bottom: 12px; }
+        .product-title { flex: 1; } .product-title h3 { font-size: 18px; margin-bottom: 4px; } .product-title .barcode { font-size: 12px; color: #6b7280; }
+        .category-badge { display: inline-block; background: #dbeafe; color: #1e40af; padding: 4px 8px; border-radius: 6px; font-size: 11px; margin-top: 6px; }
+        .product-actions { display: flex; gap: 4px; }
+        .btn-icon { background: none; border: none; padding: 8px; cursor: pointer; border-radius: 6px; font-size: 18px; }
+        .btn-icon:hover { background: #f3f4f6; }
+        .product-details { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 12px; border-top: 1px solid #e5e7eb; }
+        .detail-item .label { font-size: 11px; color: #6b7280; text-transform: uppercase; }
+        .detail-item .value { font-size: 16px; font-weight: bold; color: #111827; }
+        .low-stock { color: #dc2626 !important; } .profit { color: #10b981 !important; } .price-sale { color: #2563eb !important; }
+        .product-total { margin-top: 12px; padding-top: 12px; border-top: 1px solid #e5e7eb; }
+        .empty-state { background: white; border-radius: 12px; padding: 60px 20px; text-align: center; color: #6b7280; margin: 16px; }
+        .scanner-container { margin-bottom: 16px; } #reader { border-radius: 8px; overflow: hidden; }
+        .alert { background: #fef3c7; border: 1px solid #fbbf24; color: #92400e; padding: 12px; border-radius: 8px; margin-bottom: 16px; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>📦 Gestione Magazzino</h1>
+        <p>Negozio di Casalinghi</p>
+    </div>
+
+    <div class="stats">
+        <div class="stat-card">
+            <div class="label">Prodotti</div>
+            <div class="value" id="totalProducts">0</div>
+            <div class="icon">📦</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">Valore</div>
+            <div class="value" id="totalValue">€0.00</div>
+            <div class="icon">💰</div>
+        </div>
+        <div class="stat-card">
+            <div class="label">Scorte Basse</div>
+            <div class="value low-stock" id="lowStock">0</div>
+            <div class="icon">⚠️</div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <input type="text" class="search-box" id="searchBox" placeholder="🔍 Cerca per nome, barcode o categoria...">
+        <button class="btn btn-primary" id="addProductBtn">➕ Aggiungi Prodotto</button>
+    </div>
+
+    <div class="products" id="productsList"></div>
+
+    <!-- Modal -->
+    <div class="modal" id="productModal">
+        <div class="modal-content">
+            <div class="modal-header" id="modalTitle">Nuovo Prodotto</div>
+
+            <div class="scanner-container" id="scannerContainer" style="display:none;">
+                <div id="reader"></div>
+                <button class="btn btn-secondary" id="closeScannerBtn" style="margin-top:12px">Chiudi Scanner</button>
+            </div>
+
+            <div class="form-group">
+                <label>Barcode</label>
+                <div class="form-row">
+                    <input type="text" id="barcode" placeholder="8001234567890" required>
+                    <button class="btn btn-success" id="scanBtn">📷 Scan</button>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Nome Prodotto</label>
+                <input type="text" id="name" placeholder="es. Set Pentole Acciaio Inox" required>
+            </div>
+
+            <div class="grid-2">
+                <div class="form-group">
+                    <label>Quantità</label>
+                    <input type="number" id="quantity" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label>Scorta Minima</label>
+                    <input type="number" id="minStock" min="0" required>
+                </div>
+            </div>
+
+            <div class="grid-2">
+                <div class="form-group">
+                    <label>Prezzo Acquisto (€)</label>
+                    <input type="number" id="purchasePrice" step="0.01" min="0" required>
+                </div>
+                <div class="form-group">
+                    <label>Prezzo Vendita (€)</label>
+                    <input type="number" id="salePrice" step="0.01" min="0" required>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Categoria</label>
+                <select id="category" required>
+                    <option value="">Seleziona categoria</option>
+                    <option value="Cucina">Cucina</option>
+                    <option value="Bagno">Bagno</option>
+                    <option value="Camera">Camera</option>
+                    <option value="Pulizia">Pulizia</option>
+                    <option value="Decorazione">Decorazione</option>
+                    <option value="Altro">Altro</option>
+                </select>
+            </div>
+
+            <div class="btn-group">
+                <button class="btn btn-primary" id="saveBtn" style="flex:1">💾 Salva</button>
+                <button class="btn btn-secondary" id="cancelBtn" style="flex:1">❌ Annulla</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let products = [];
+        let editingId = null;
+        let html5QrcodeScanner = null;
+
+        // Carica dati salvati
+        function loadData() {
+            try {
+                const saved = localStorage.getItem('inventoryProducts');
+                if (saved) {
+                    products = JSON.parse(saved);
+                }
+            } catch(e) {
+                console.error('Errore parsing dati locali', e);
+                products = [];
+            }
+            renderProducts();
+        }
+
+        // Salva dati
+        function saveData() {
+            localStorage.setItem('inventoryProducts', JSON.stringify(products));
+        }
+
+        // Apri modal con prodotto o vuoto
+        function openModal(product = null) {
+            const modal = document.getElementById('productModal');
+            const title = document.getElementById('modalTitle');
+
+            if (product) {
+                editingId = product.id;
+                title.textContent = 'Modifica Prodotto';
+                document.getElementById('barcode').value = product.barcode || '';
+                document.getElementById('name').value = product.name || '';
+                document.getElementById('quantity').value = product.quantity ?? 0;
+                document.getElementById('minStock').value = product.minStock ?? 0;
+                document.getElementById('purchasePrice').value = product.purchasePrice ?? 0;
+                document.getElementById('salePrice').value = product.salePrice ?? 0;
+                document.getElementById('category').value = product.category || '';
+            } else {
+                editingId = null;
+                title.textContent = 'Nuovo Prodotto';
+                document.getElementById('barcode').value = '';
+                document.getElementById('name').value = '';
+                document.getElementById('quantity').value = 0;
+                document.getElementById('minStock').value = 0;
+                document.getElementById('purchasePrice').value = 0;
+                document.getElementById('salePrice').value = 0;
+                document.getElementById('category').value = '';
+            }
+
+            modal.classList.add('active');
+        }
+
+        function closeModal() {
+            document.getElementById('productModal').classList.remove('active');
+            stopScanner();
+        }
+
+        // Scanner
+        function startScanner() {
+            const container = document.getElementById('scannerContainer');
+            container.style.display = 'block';
+
+            if (!window.Html5Qrcode) {
+                alert('Libreria scanner non caricata.');
+                return;
+            }
+
+            html5QrcodeScanner = new Html5Qrcode("reader");
+
+            html5QrcodeScanner.start(
+                { facingMode: "environment" },
+                { fps: 10, qrbox: 250 },
+                (decodedText) => {
+                    document.getElementById('barcode').value = decodedText;
+                    stopScanner();
+                }
+            ).catch(err => {
+                console.error('Errore avvio scanner', err);
+                alert('Errore scanner: ' + err);
+                stopScanner();
+            });
+        }
+
+        function stopScanner() {
+            const container = document.getElementById('scannerContainer');
+            if (html5QrcodeScanner) {
+                html5QrcodeScanner.stop().then(() => {
+                    html5QrcodeScanner.clear().catch(()=>{});
+                    html5QrcodeScanner = null;
+                    container.style.display = 'none';
+                }).catch(err => {
+                    console.warn('Errore fermo scanner', err);
+                    container.style.display = 'none';
+                });
+            } else {
+                container.style.display = 'none';
+            }
+        }
+
+        // Salva prodotto
+        function saveProduct() {
+            const barcode = document.getElementById('barcode').value.trim();
+            const name = document.getElementById('name').value.trim();
+            const quantity = parseInt(document.getElementById('quantity').value) || 0;
+            const minStock = parseInt(document.getElementById('minStock').value) || 0;
+            const purchasePrice = parseFloat(document.getElementById('purchasePrice').value) || 0;
+            const salePrice = parseFloat(document.getElementById('salePrice').value) || 0;
+            const category = document.getElementById('category').value;
+
+            if (!barcode || !name || !category) {
+                alert('Compila tutti i campi obbligatori!');
+                return;
+            }
+
+            if (editingId) {
+                const index = products.findIndex(p => p.id === editingId);
+                if (index !== -1) {
+                    products[index] = { id: editingId, barcode, name, quantity, minStock, purchasePrice, salePrice, category };
+                }
+            } else {
+                products.push({ id: Date.now(), barcode, name, quantity, minStock, purchasePrice, salePrice, category });
+            }
+
+            saveData();
+            renderProducts();
+            closeModal();
+        }
+
+        function deleteProduct(id) {
+            if (!confirm('Sei sicuro di voler eliminare questo prodotto?')) return;
+            products = products.filter(p => p.id !== id);
+            saveData();
+            renderProducts();
+        }
+
+        function openModalById(id) {
+            const p = products.find(x => x.id === id);
+            if (p) openModal(p);
+        }
+
+        // Render prodotti
+        function renderProducts() {
+            const searchTerm = document.getElementById('searchBox').value.toLowerCase();
+            const filtered = products.filter(p =>
+                (p.name || '').toLowerCase().includes(searchTerm) ||
+                (p.barcode || '').includes(searchTerm) ||
+                (p.category || '').toLowerCase().includes(searchTerm)
+            );
+
+            const totalValue = products.reduce((sum, p) => sum + ((p.quantity || 0) * (p.purchasePrice || 0)), 0);
+            const lowStockCount = products.filter(p => (p.quantity || 0) <= (p.minStock || 0)).length;
+
+            document.getElementById('totalProducts').textContent = products.length;
+            document.getElementById('totalValue').textContent = '€' + totalValue.toFixed(2);
+            document.getElementById('lowStock').textContent = lowStockCount;
+
+            const container = document.getElementById('productsList');
+
+            if (filtered.length === 0) {
+                container.innerHTML = '<div class="empty-state">📦 Nessun prodotto trovato</div>';
+                return;
+            }
+
+            container.innerHTML = filtered.map(p => {
+                const marginPct = (p.salePrice && p.salePrice > 0) ? ((p.salePrice - p.purchasePrice) / p.salePrice * 100).toFixed(1) : '0.0';
+                const isLowStock = (p.quantity || 0) <= (p.minStock || 0);
+                const totalVal = ((p.quantity || 0) * (p.purchasePrice || 0)).toFixed(2);
+
+                return `
+                    <div class="product-card">
+                        <div class="product-header">
+                            <div class="product-title">
+                                <h3>${escapeHtml(p.name)}</h3>
+                                <div class="barcode">${escapeHtml(p.barcode)}</div>
+                                <span class="category-badge">${escapeHtml(p.category)}</span>
+                            </div>
+                            <div class="product-actions">
+                                <button class="btn-icon" data-action="edit" data-id="${p.id}" title="Modifica">✏️</button>
+                                <button class="btn-icon" data-action="delete" data-id="${p.id}" title="Elimina">🗑️</button>
+                            </div>
+                        </div>
+                        <div class="product-details">
+                            <div class="detail-item">
+                                <div class="label">Quantità</div>
+                                <div class="value ${isLowStock ? 'low-stock' : ''}">${p.quantity || 0} pz ${isLowStock ? '⚠️' : ''}</div>
+                            </div>
+                            <div class="detail-item">
+                                <div class="label">Margine</div>
+                                <div class="value ${marginPct > 0 ? 'profit' : ''}">${marginPct}%</div>
+                            </div>
+                        </div>
+                        <div class="product-total">
+                            <div class="detail-item">
+                                <div class="label">Prezzo Acquisto</div>
+                                <div class="value">€${(p.purchasePrice || 0).toFixed(2)}</div>
+                            </div>
+                            <div class="detail-item" style="margin-top:8px">
+                                <div class="label">Prezzo Vendita</div>
+                                <div class="value price-sale">€${(p.salePrice || 0).toFixed(2)}</div>
+                            </div>
+                            <div style="margin-top:8px" class="detail-item">
+                                <div class="label">Valore Totale</div>
+                                <div class="value">€${totalVal}</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            // attach event listeners to buttons
+            container.querySelectorAll('[data-action="edit"]').forEach(btn => {
+                btn.onclick = () => openModalById(Number(btn.dataset.id));
+            });
+            container.querySelectorAll('[data-action="delete"]').forEach(btn => {
+                btn.onclick = () => deleteProduct(Number(btn.dataset.id));
+            });
+        }
+
+        // Escape HTML per prevenire XSS quando si mostra testo utente
+        function escapeHtml(text) {
+            if (text === undefined || text === null) return '';
+            return String(text)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        // Event binding
+        document.getElementById('addProductBtn').addEventListener('click', () => openModal(null));
+        document.getElementById('saveBtn').addEventListener('click', saveProduct);
+        document.getElementById('cancelBtn').addEventListener('click', closeModal);
+        document.getElementById('scanBtn').addEventListener('click', startScanner);
+        document.getElementById('closeScannerBtn').addEventListener('click', stopScanner);
+        document.getElementById('searchBox').addEventListener('input', renderProducts);
+
+        // Init
+        window.addEventListener('load', loadData);
+    </script>
+</body>
+</html>
